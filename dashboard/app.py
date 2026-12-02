@@ -64,6 +64,8 @@ PAGE = """<!doctype html>
 [hidden] { display: none !important; }
 body { margin:0; color:var(--text); font:15px/1.5 ui-sans-serif, system-ui, sans-serif;
   background: radial-gradient(900px 260px at 8% -10%, rgba(15,118,110,.2), transparent 60%), var(--bg); }
+.skip-link { position:fixed; left:12px; top:-48px; z-index:40; padding:8px 12px; border-radius:8px; background:#ccfbf1; color:#042f2e; font-weight:700; }
+.skip-link:focus { top:12px; }
 .top { position:sticky; top:0; z-index:10; backdrop-filter:blur(12px); background:rgba(7,11,18,.9); border-bottom:1px solid var(--line); }
 .top-inner, main { max-width:1120px; margin:0 auto; padding:14px 20px; }
 .top-inner, .top-meta, .brand, .panel-head, .auth-row, .trace-title, .timeline summary { display:flex; align-items:center; gap:12px; }
@@ -102,6 +104,30 @@ button.scenario .desc { display:block; margin-top:4px; color:var(--muted); font-
 button.scenario.is-active { border-color:#b45309; background:#1c140c; }
 .badge { margin-left:8px; font-size:11px; font-weight:650; letter-spacing:.04em; text-transform:uppercase; color:#fde68a; }
 .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.control-help { margin:10px 0 0; color:var(--muted); }
+.workflow { display:grid; grid-template-columns:1.1fr .9fr; gap:14px; }
+.summary-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+.summary-item { padding:10px 12px; border-radius:10px; background:#0c141d; }
+.summary-item b, .summary-item span { display:block; }
+.summary-item span { color:var(--muted); font-size:12px; }
+.summary-item b { margin-top:3px; font-size:14px; }
+.next-action { margin:0; padding:12px; border-left:3px solid #2dd4bf; border-radius:8px; background:#0c2422; }
+.automation { display:grid; gap:10px; padding:12px; border:1px solid var(--line); border-radius:10px; background:#0c141d; }
+.automation h3 { margin:0; font-size:14px; }
+.toggle { display:flex; align-items:flex-start; gap:9px; cursor:pointer; color:var(--text); }
+.toggle input { width:18px; height:18px; margin:2px 0 0; accent-color:#0f766e; }
+.toggle span { display:grid; gap:1px; }
+.toggle small { color:var(--muted); }
+.mode { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.mode button { border:0; border-radius:0; padding:7px 10px; min-height:32px; background:transparent; color:var(--muted); }
+.mode button[aria-pressed="true"] { background:#0f766e; color:white; }
+.guided .trace-list details { display:none; }
+.shortcuts { margin:10px 0 0; color:var(--muted); font-size:12px; }
+dialog { width:min(440px, calc(100% - 28px)); color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px; box-shadow:0 24px 90px rgba(0,0,0,.55); }
+dialog::backdrop { background:rgba(0,0,0,.62); }
+dialog h2 { margin:0 0 6px; font-size:18px; }
+dialog p { color:var(--muted); }
+.dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
 .activity { margin:12px 0 0; color:#99f6e4; }
 .load-error { margin:0; color:#fca5a5; }
 .split { display:grid; grid-template-columns:1.15fr .85fr; gap:14px; align-items:start; }
@@ -154,8 +180,12 @@ details.creds summary { cursor:pointer; font-weight:650; }
 .toast.bad { border-color:#7f1d1d; }
 @media (hover:hover) { button:hover:not(:disabled) { filter:brightness(1.08); } }
 @media (max-width: 800px) {
-  .split, .quad, .scenarios, .banner { grid-template-columns:1fr; }
+  .top-inner { align-items:flex-start; }
+  .top-meta { flex-wrap:wrap; justify-content:flex-end; }
+  .split, .quad, .scenarios, .banner, .workflow, .summary-grid { grid-template-columns:1fr; }
   .banner { flex-direction:column; align-items:flex-start; }
+  .actions button { flex:1 1 calc(50% - 8px); }
+  .actions button.primary { flex-basis:100%; }
   .toast { top:68px; bottom:auto; }
   .actions { position:sticky; bottom:0; z-index:8; padding:10px 0 12px; background:rgba(7,11,18,.94); }
 }
@@ -163,6 +193,7 @@ details.creds summary { cursor:pointer; font-weight:650; }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to incident controls</a>
 <div id="toast" class="toast" role="status"></div>
 <header class="top">
   <div class="top-inner">
@@ -174,11 +205,15 @@ details.creds summary { cursor:pointer; font-weight:650; }
       <span id="health" class="pill">Connecting</span>
       <span id="connection" class="pill" role="status" aria-live="polite">Connecting</span>
       <span id="updated" class="note"></span>
+      <div class="mode" aria-label="Dashboard mode">
+        <button id="guided-mode" type="button" aria-pressed="true">Guided</button>
+        <button id="expert-mode" type="button" aria-pressed="false">Expert</button>
+      </div>
       <button id="refresh-btn" class="ghost" type="button">Refresh</button>
     </div>
   </div>
 </header>
-<main>
+<main id="main" tabindex="-1">
   <section id="banner" class="banner" aria-live="polite">
     <div>
       <p id="banner-kicker" class="kicker">Status</p>
@@ -191,6 +226,18 @@ details.creds summary { cursor:pointer; font-weight:650; }
       <li data-step="3">3 Verify</li>
       <li data-step="4">4 Approve</li>
     </ol>
+  </section>
+  <section class="panel workflow" aria-label="Incident summary and automation">
+    <div>
+      <div class="panel-head"><h2>Incident summary</h2><span id="workflow-status" class="pill">Waiting</span></div>
+      <div id="incident-summary" class="summary-grid" aria-live="polite"></div>
+      <p id="next-action" class="next-action">Checking the recommended next step…</p>
+    </div>
+    <div class="automation">
+      <h3>Safe automation</h3>
+      <label class="toggle"><input id="auto-refresh" type="checkbox" checked><span>Keep dashboard live<small>Refreshes status every 10 seconds while you are not entering text.</small></span></label>
+      <label class="toggle"><input id="safe-automation" type="checkbox"><span>Investigate and verify automatically<small>Only runs read-only investigation and verification. It never injects, heals, approves, or deploys.</small></span></label>
+    </div>
   </section>
   <section class="panel">
     <div class="panel-head">
@@ -220,6 +267,7 @@ details.creds summary { cursor:pointer; font-weight:650; }
       <button id="verify-btn" type="button">Verify</button>
       <button id="approve-toggle" class="ghost" type="button" aria-expanded="false" aria-controls="approve-form">Approve</button>
     </div>
+    <p id="control-help" class="control-help" role="status">Choose a demo incident to begin.</p>
     <p id="control-activity" class="activity" hidden></p>
     <form id="approve-form" class="approve" hidden>
       <label>Reason<input id="approval-reason" maxlength="1000" value="Verified fix is ready for human review"></label>
@@ -227,6 +275,7 @@ details.creds summary { cursor:pointer; font-weight:650; }
       <div class="auth-row"><button id="approve-btn" class="primary" type="submit">Approve verified change</button></div>
     </form>
     <p class="note">Faults stay on the local sample service. Approval records a decision and does not deploy it.</p>
+    <p class="shortcuts">Keyboard: <kbd>I</kbd> investigate · <kbd>V</kbd> verify · <kbd>H</kbd> heal · <kbd>R</kbd> refresh</p>
   </section>
   <div class="split">
     <section class="panel" aria-labelledby="trace-heading">
@@ -260,9 +309,15 @@ details.creds summary { cursor:pointer; font-weight:650; }
     </div>
   </details>
 </main>
+<dialog id="fault-dialog" aria-labelledby="fault-dialog-title">
+  <h2 id="fault-dialog-title">Start demo incident?</h2>
+  <p id="fault-dialog-copy">This only affects the local sample checkout service.</p>
+  <div class="dialog-actions"><button id="fault-cancel" class="ghost" type="button">Cancel</button><button id="fault-confirm" class="primary" type="button">Start incident</button></div>
+</dialog>
 <script>
 const TOKEN_KEY = 'prahari.access';
 const APPROVER_KEY = 'prahari.approver';
+const SETTINGS_KEY = 'prahari.dashboard-settings';
 const cache = {state:null, audit:[], alerts:[], slo:null, integrations:null, dependencies:null, verification:null, patch:null, trace:null};
 const snapshots = {};
 const openAudit = new Set();
@@ -273,6 +328,24 @@ let online = true;
 let ready = false;
 let lastDiff = '';
 let toastTimer = 0;
+let pendingScenario = '';
+let automationQueued = false;
+let savedSettings = {};
+try { savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); } catch { savedSettings = {}; }
+const settings = {...{guided:true, autoRefresh:true, safeAutomation:false}, ...savedSettings};
+
+function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
+function isTextEntry() {
+  const active = document.activeElement;
+  return active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
+}
+function renderSettings() {
+  document.body.classList.toggle('guided', settings.guided);
+  document.getElementById('guided-mode').setAttribute('aria-pressed', settings.guided ? 'true' : 'false');
+  document.getElementById('expert-mode').setAttribute('aria-pressed', settings.guided ? 'false' : 'true');
+  document.getElementById('auto-refresh').checked = settings.autoRefresh;
+  document.getElementById('safe-automation').checked = settings.safeAutomation;
+}
 
 function h(tag, attrs, ...children) {
   const node = document.createElement(tag);
@@ -410,9 +483,13 @@ function renderBanner() {
   pill.className = 'pill ' + (!scenario ? 'good' : escalated ? 'warn' : 'bad');
   renderSteps(currentStep(), escalated);
   renderControls();
+  renderWorkflow();
 }
 function renderControls() {
   const scenario = cache.state && cache.state.scenario;
+  const currentTrace = traceIsCurrent(cache.trace);
+  const escalated = currentTrace && cache.trace.status === 'escalated';
+  const verificationReady = verificationIsCurrent() && cache.verification && cache.verification.passed === true;
   document.querySelectorAll('[data-scenario]').forEach(button => {
     const active = button.dataset.scenario === scenario;
     button.classList.toggle('is-active', active);
@@ -422,10 +499,43 @@ function renderControls() {
     if (badge) badge.hidden = !active;
   });
   document.getElementById('heal-btn').disabled = working || !scenario;
-  document.getElementById('investigate-btn').disabled = working;
-  document.getElementById('investigate-btn').classList.toggle('is-ready', !working && currentStep() === 2);
-  document.getElementById('verify-btn').disabled = working;
-  document.getElementById('approve-toggle').disabled = working;
+  document.getElementById('investigate-btn').disabled = working || !scenario;
+  document.getElementById('investigate-btn').classList.toggle('is-ready', !working && Boolean(scenario) && currentStep() === 2);
+  document.getElementById('verify-btn').disabled = working || !scenario || !currentTrace || escalated;
+  document.getElementById('approve-toggle').disabled = working || !verificationReady;
+  const form = document.getElementById('approve-form');
+  if (!verificationReady) form.hidden = true;
+  const help = document.getElementById('control-help');
+  if (!scenario) help.textContent = 'Choose a demo incident to begin.';
+  else if (escalated) help.textContent = 'This is a provider outage. Review the evidence and heal the demo service; no local fix will be proposed.';
+  else if (!currentTrace) help.textContent = 'Next: investigate to collect evidence before verification.';
+  else if (!verificationIsCurrent()) help.textContent = 'Evidence collected. Next: verify the proposed remediation.';
+  else if (verificationReady) help.textContent = 'All verification gates passed. A human approver can now record a decision.';
+  else help.textContent = 'Verification did not pass. Review the failed gates before continuing.';
+}
+function renderWorkflow() {
+  const scenario = cache.state && cache.state.scenario;
+  const trace = cache.trace;
+  const currentTrace = traceIsCurrent(trace);
+  const escalated = currentTrace && trace.status === 'escalated';
+  const step = currentStep();
+  const summary = document.getElementById('incident-summary');
+  const status = document.getElementById('workflow-status');
+  summary.replaceChildren();
+  const severity = escalated ? 'High' : scenario ? 'Medium' : 'None';
+  const stage = !scenario ? 'Monitoring' : escalated ? 'Escalated' : step === 2 ? 'Needs investigation' : step === 3 ? 'Evidence collected' : step === 4 ? 'Verified' : 'Approved';
+  [['Status', stage], ['Severity', severity], ['Service', 'Sample checkout']].forEach(([label, value]) => {
+    summary.append(h('div', {class:'summary-item'}, h('span', {text:label}), h('b', {text:value})));
+  });
+  status.textContent = stage;
+  status.className = 'pill ' + (!scenario ? 'good' : escalated ? 'warn' : 'bad');
+  let next = 'No action is required. The sample checkout service is healthy.';
+  if (scenario && escalated) next = 'Next action: acknowledge the provider evidence, notify the service owner, then heal the local demo fault.';
+  else if (scenario && step === 2) next = 'Next action: investigate the incident to gather metrics, logs, and deployment evidence.';
+  else if (scenario && step === 3) next = 'Next action: verify the remediation with the suite, regression, and traffic replay.';
+  else if (scenario && step === 4) next = 'Next action: a human approver can review the evidence and record the decision.';
+  else if (scenario) next = 'The decision is recorded. Prahari does not deploy changes automatically.';
+  document.getElementById('next-action').textContent = next;
 }
 function clusterText(clusters) {
   if (!Array.isArray(clusters) || !clusters.length) return 'No error clusters';
@@ -721,6 +831,7 @@ async function refresh() {
     if (!wasOnline) toast(failures.length ? 'Connection restored; some panels are unavailable' : 'Connection restored');
     renderBanner();
     if (cache.trace) renderTrace(cache.trace);
+    queueAutomation();
   } catch (error) {
     const wasOnline = online;
     online = false;
@@ -734,6 +845,28 @@ async function refresh() {
   } finally {
     refreshing = false;
   }
+}
+function queueAutomation() {
+  if (!settings.safeAutomation || !ready || working || automationQueued) return;
+  const scenario = cache.state && cache.state.scenario;
+  if (!scenario) return;
+  const trace = cache.trace;
+  const currentTrace = traceIsCurrent(trace);
+  const escalated = currentTrace && trace.status === 'escalated';
+  const next = !currentTrace ? investigate : (!escalated && !verificationIsCurrent() ? verifyNow : null);
+  if (!next) return;
+  automationQueued = true;
+  window.setTimeout(async () => {
+    automationQueued = false;
+    if (settings.safeAutomation && !working) await next();
+  }, 150);
+}
+function requestFault(scenario) {
+  if (working) return;
+  pendingScenario = scenario;
+  const meta = metaFor(scenario);
+  document.getElementById('fault-dialog-copy').textContent = 'Start “' + (meta ? meta.name : 'this') + '”? This only affects the local sample checkout service.';
+  document.getElementById('fault-dialog').showModal();
 }
 async function runControl(name) {
   if (working) return;
@@ -759,6 +892,7 @@ async function runControl(name) {
 }
 async function investigate() {
   if (working) return;
+  if (!(cache.state && cache.state.scenario)) { toast('Choose an incident before investigating.', 'bad'); return; }
   working = true;
   const button = document.getElementById('investigate-btn');
   lockLabel(button, 'Investigating…');
@@ -780,10 +914,12 @@ async function investigate() {
     note.hidden = true;
     unlockLabel(button);
     renderControls();
+    queueAutomation();
   }
 }
 async function verifyNow() {
   if (working) return;
+  if (!(cache.state && cache.state.scenario) || !traceIsCurrent(cache.trace)) { toast('Investigate the active incident before verification.', 'bad'); return; }
   working = true;
   const button = document.getElementById('verify-btn');
   lockLabel(button, 'Verifying…');
@@ -805,6 +941,7 @@ async function verifyNow() {
     note.hidden = true;
     unlockLabel(button);
     renderControls();
+    queueAutomation();
   }
 }
 async function approve(event) {
@@ -845,7 +982,7 @@ async function establishSession() {
   }
 }
 document.getElementById('refresh-btn').addEventListener('click', () => { if (!working) refresh(); });
-document.querySelectorAll('[data-scenario]').forEach(button => button.addEventListener('click', () => runControl(button.dataset.scenario)));
+document.querySelectorAll('[data-scenario]').forEach(button => button.addEventListener('click', () => requestFault(button.dataset.scenario)));
 document.getElementById('heal-btn').addEventListener('click', () => runControl('heal'));
 document.getElementById('investigate-btn').addEventListener('click', investigate);
 document.getElementById('verify-btn').addEventListener('click', verifyNow);
@@ -862,12 +999,36 @@ document.getElementById('copy-diff').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(lastDiff); toast('Diff copied'); }
   catch { toast('Could not copy the diff', 'bad'); }
 });
+document.getElementById('fault-cancel').addEventListener('click', () => document.getElementById('fault-dialog').close());
+document.getElementById('fault-confirm').addEventListener('click', () => {
+  document.getElementById('fault-dialog').close();
+  if (pendingScenario) runControl(pendingScenario);
+  pendingScenario = '';
+});
+document.getElementById('guided-mode').addEventListener('click', () => { settings.guided = true; saveSettings(); renderSettings(); toast('Guided mode selected'); });
+document.getElementById('expert-mode').addEventListener('click', () => { settings.guided = false; saveSettings(); renderSettings(); toast('Expert mode selected'); });
+document.getElementById('auto-refresh').addEventListener('change', event => { settings.autoRefresh = event.target.checked; saveSettings(); });
+document.getElementById('safe-automation').addEventListener('change', event => {
+  settings.safeAutomation = event.target.checked;
+  saveSettings();
+  toast(settings.safeAutomation ? 'Safe automation enabled' : 'Safe automation disabled');
+  queueAutomation();
+});
+document.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || isTextEntry()) return;
+  const action = event.key.toLowerCase();
+  if (action === 'i') investigate();
+  else if (action === 'v') verifyNow();
+  else if (action === 'h' && cache.state && cache.state.scenario) runControl('heal');
+  else if (action === 'r') refresh();
+});
 document.getElementById('access-token').value = sessionStorage.getItem(TOKEN_KEY) || '';
 document.getElementById('approval-token').value = sessionStorage.getItem(APPROVER_KEY) || '';
+renderSettings();
 const stream = new EventSource('/events');
 stream.onmessage = event => { try { cache.trace = JSON.parse(event.data); if (ready) renderTrace(cache.trace); } catch { /* ignore a partial event */ } };
 refresh();
-setInterval(() => { if (!working) refresh(); }, 10000);
+setInterval(() => { if (!working && settings.autoRefresh && !isTextEntry()) refresh(); }, 10000);
 </script>
 </body>
 </html>"""
