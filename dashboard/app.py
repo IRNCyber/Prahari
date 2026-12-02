@@ -209,6 +209,8 @@ details.creds summary { cursor:pointer; font-weight:650; }
         <button id="guided-mode" type="button" aria-pressed="true">Guided</button>
         <button id="expert-mode" type="button" aria-pressed="false">Expert</button>
       </div>
+      <button id="local-demo-btn" class="ghost" type="button">Local demo</button>
+      <button id="sign-in-btn" class="ghost" type="button">Sign in</button>
       <button id="refresh-btn" class="ghost" type="button">Refresh</button>
     </div>
   </div>
@@ -403,8 +405,12 @@ function toast(message, kind) {
   toastTimer = setTimeout(() => { el.className = 'toast'; }, 4800);
 }
 function headers() { return {'Content-Type':'application/json'}; }
+function authHeaders() {
+  const token = sessionStorage.getItem(TOKEN_KEY) || '';
+  return token ? {Authorization:'Bearer ' + token} : {};
+}
 async function api(url, options={}) {
-  const response = await fetch(url, options);
+  const response = await fetch(url, {...options, headers:{...authHeaders(), ...(options.headers || {})}});
   const body = await response.json().catch(() => ({detail: response.statusText}));
   if (!response.ok) {
     const detail = body.detail;
@@ -815,11 +821,12 @@ async function refresh() {
       const wasOnline = online;
       online = false;
       ready = false;
-      connection.textContent = 'Offline';
-      connection.className = 'pill bad';
-      document.getElementById('banner-title').textContent = 'Dashboard is offline';
-      document.getElementById('banner-hint').textContent = stateError.message || 'Unable to load service state.';
-      if (wasOnline) toast('Dashboard connection lost', 'bad');
+      const signInRequired = /bearer token|required|invalid bearer/i.test(stateError.message || '');
+      connection.textContent = signInRequired ? 'Sign in required' : 'Offline';
+      connection.className = 'pill ' + (signInRequired ? 'warn' : 'bad');
+      document.getElementById('banner-title').textContent = signInRequired ? 'Sign in to the dashboard' : 'Dashboard is offline';
+      document.getElementById('banner-hint').textContent = signInRequired ? 'Enter a valid Auth0 access token to view protected incident data.' : (stateError.message || 'Unable to load service state.');
+      if (wasOnline) toast(signInRequired ? 'Sign in required' : 'Dashboard connection lost', signInRequired ? '' : 'bad');
       return;
     }
     const wasOnline = online;
@@ -982,6 +989,19 @@ async function establishSession() {
   }
 }
 document.getElementById('refresh-btn').addEventListener('click', () => { if (!working) refresh(); });
+document.getElementById('local-demo-btn').addEventListener('click', async () => {
+  const token = 'prahari-local-demo';
+  document.getElementById('access-token').value = token;
+  document.getElementById('approval-token').value = token;
+  sessionStorage.setItem(TOKEN_KEY, token);
+  sessionStorage.setItem(APPROVER_KEY, token);
+  await establishSession();
+});
+document.getElementById('sign-in-btn').addEventListener('click', () => {
+  const credentials = document.querySelector('details.creds');
+  credentials.open = true;
+  document.getElementById('access-token').focus();
+});
 document.querySelectorAll('[data-scenario]').forEach(button => button.addEventListener('click', () => requestFault(button.dataset.scenario)));
 document.getElementById('heal-btn').addEventListener('click', () => runControl('heal'));
 document.getElementById('investigate-btn').addEventListener('click', investigate);

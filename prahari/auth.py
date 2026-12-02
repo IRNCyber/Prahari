@@ -12,6 +12,23 @@ import httpx
 import jwt
 from fastapi import Cookie, Header, HTTPException, status
 
+LOCAL_DEMO_TOKEN = "prahari-local-demo"
+
+
+def _local_demo_enabled() -> bool:
+    return (
+        os.getenv("PRAHARI_ENV", "development").lower() != "production"
+        and os.getenv("ALLOW_LOCAL_DEMO_AUTH", "false").lower() == "true"
+    )
+
+
+def _is_local_demo_token(authorization: str | None) -> bool:
+    if not authorization or not authorization.startswith("Bearer "):
+        return False
+    return _local_demo_enabled() and secrets.compare_digest(
+        authorization.removeprefix("Bearer ").strip(), LOCAL_DEMO_TOKEN
+    )
+
 
 @lru_cache(maxsize=1)
 def _jwks_client(issuer: str) -> jwt.PyJWKClient:
@@ -19,6 +36,8 @@ def _jwks_client(issuer: str) -> jwt.PyJWKClient:
 
 
 def _principal(authorization: str | None) -> dict[str, Any]:
+    if _is_local_demo_token(authorization):
+        return {"sub": "local-demo-operator", "permissions": ["operator", "approver"]}
     provider = os.getenv("AUTH_PROVIDER", "none").lower()
     if provider in {"", "none", "local-token"}:
         if os.getenv("PRAHARI_ENV", "development").lower() == "production":
@@ -64,6 +83,8 @@ def require_role(role: str) -> Callable[..., dict[str, Any]]:
 
 
 def authorise_approval(token: str | None) -> bool:
+    if _is_local_demo_token(f"Bearer {token}" if token else None):
+        return True
     expected = os.getenv("PRAHARI_APPROVER_TOKEN", "")
     return bool(expected and token and secrets.compare_digest(expected, token))
 

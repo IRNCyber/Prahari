@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+import pytest
 
 import agent.loop as agent_loop
 from agent.loop import run
@@ -37,3 +38,15 @@ def test_dashboard_persists_audit_and_gates_approval() -> None:
     client.post("/api/control/heal")
     assert client.get("/api/state").json()["scenario"] is None
     assert recent_audit()
+
+
+def test_local_demo_auth_is_development_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PRAHARI_ENV", "development")
+    monkeypatch.setenv("AUTH_PROVIDER", "auth0")
+    monkeypatch.setenv("ALLOW_LOCAL_DEMO_AUTH", "true")
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer prahari-local-demo"}
+    assert client.get("/api/state", headers=headers).status_code == 200
+
+    monkeypatch.setenv("PRAHARI_ENV", "production")
+    assert client.get("/api/state", headers=headers).status_code == 503
